@@ -1,0 +1,61 @@
+{
+  "sessionSecret": "05375d073d192890e3253338528f16c408d8e7e54aea6ba0325df5cd6f855c8e",
+  "admin": {
+    "username": "admin",
+    "passwordHash": "be72f6b0d39decbda9fce6f6d6f74a85:836ee2a2be5a380591e6d0f15a40fc1cab2b6f7079c9b8335574feedefb5a25d7dbf6d199595e3ae0c272255d8b736883a0ffdf0259056e979d255770b7de5e5"
+  },
+  "teams": [
+    {
+      "id": "team-1",
+      "name": "RED",
+      "color": "#FF2424",
+      "escapeCode": "1234",
+      "loginId": "RED",
+      "loginPass": "0101",
+      "status": "escaped",
+      "attempts": 2,
+      "lastAttemptAt": "2026-12-22T04:46:33.854Z",
+      "escapedAt": "2026-12-22T04:46:33.854Z",
+      "resetVersion": 10
+    },
+    {
+      "id": "team-2",
+      "name": "BLUE",
+      "color": "#0066FF",
+      "escapeCode": "4222",
+      "loginId": "BLUE",
+      "loginPass": "0102",
+      "status": "idle",
+      "attempts": 0,
+      "lastAttemptAt": null,
+      "escapedAt": null,
+      "resetVersion": 7
+    },
+    {
+      "id": "team-9849d0fa",
+      "name": "YELLOW",
+      "color": "#FFE600",
+      "escapeCode": "5333",
+      "loginId": "YELLOW",
+      "loginPass": "0103",
+      "status": "idle",
+      "attempts": 0,
+      "lastAttemptAt": null,
+      "escapedAt": null,
+      "resetVersion": 7
+    },
+    {
+      "id": "team-33d7e663",
+      "name": "GREEN",
+      "color": "#00D26A",
+      "escapeCode": "6444",
+      "loginId": "GREEN",
+      "loginPass": "0104",
+      "status": "idle",
+      "attempts": 0,
+      "lastAttemptAt": null,
+      "escapedAt": null,
+      "resetVersion": 7
+    }
+  ]
+}
