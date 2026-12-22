@@ -64,6 +64,16 @@ function verifySession(token, secret) {
 }
 
 function readJsonBody(req, maxBytes = 1024 * 256) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return Promise.resolve(req.body);
+  }
+  if (typeof req.body === 'string') {
+    try {
+      return Promise.resolve(req.body ? JSON.parse(req.body) : {});
+    } catch {
+      return Promise.reject(new Error('Invalid JSON body'));
+    }
+  }
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -102,9 +112,19 @@ function sendJson(res, statusCode, body, extraHeaders = {}) {
 }
 
 function createAppServer(options = {}) {
-  const dataFilePath = options.dataFilePath || path.join(__dirname, 'data', 'store.json');
-  const store = new EscapeStore(dataFilePath);
+  const isServerless = Boolean(options.serverless ?? process.env.VERCEL);
+  const bundledStorePath = path.join(__dirname, 'data', 'store.json');
+  const defaultDataPath = isServerless
+    ? path.join(os.tmpdir(), 'escape-room-store.json')
+    : bundledStorePath;
+  const dataFilePath = options.dataFilePath || defaultDataPath;
+  const seedFilePath = options.seedFilePath || (isServerless ? bundledStorePath : null);
+  const store = new EscapeStore(dataFilePath, {
+    seedFilePath,
+    allowReadOnlyFallback: isServerless
+  });
   const sseClients = new Set();
+  const realtimeMode = isServerless ? 'poll' : 'sse';
 
   function getAuthSession(req) {
     const cookies = parseCookies(req.headers.cookie);
@@ -182,22 +202,24 @@ function createAppServer(options = {}) {
     serveFromDir(PUBLIC_DIR, target, res);
   }
 
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const requestHandler = async (req, res) => {
+    const rawHost = req.headers['x-forwarded-host'] || req.headers.host || 'localhost';
+    const rawProto = req.headers['x-forwarded-proto'] || 'http';
+    const url = new URL(req.url, `${rawProto}://${rawHost}`);
     const pathname = url.pathname;
     const method = req.method;
 
     try {
       // Health check
       if (method === 'GET' && pathname === '/api/health') {
-        return sendJson(res, 200, { ok: true });
+        return sendJson(res, 200, { ok: true, realtimeMode });
       }
 
       // Current session state
       if (method === 'GET' && pathname === '/api/me') {
         const auth = getAuthSession(req);
         if (!auth) {
-          return sendJson(res, 200, { authenticated: false, role: null });
+          return sendJson(res, 200, { authenticated: false, role: null, realtimeMode });
         }
         if (auth.role === 'admin') {
           return sendJson(res, 200, {
@@ -205,13 +227,15 @@ function createAppServer(options = {}) {
             role: 'admin',
             username: auth.username,
             teams: store.getAllTeamsForAdmin(),
-            palette: TEAM_COLORS
+            palette: TEAM_COLORS,
+            realtimeMode
           });
         }
         return sendJson(res, 200, {
           authenticated: true,
           role: 'team',
-          team: auth.team
+          team: auth.team,
+          realtimeMode
         });
       }
 
@@ -240,7 +264,8 @@ function createAppServer(options = {}) {
               role: 'admin',
               username: authResult.username,
               teams: store.getAllTeamsForAdmin(),
-              palette: TEAM_COLORS
+              palette: TEAM_COLORS,
+              realtimeMode
             },
             { 'Set-Cookie': cookie }
           );
@@ -252,7 +277,8 @@ function createAppServer(options = {}) {
           {
             ok: true,
             role: 'team',
-            team: store.getTeamForClient(authResult.teamId)
+            team: store.getTeamForClient(authResult.teamId),
+            realtimeMode
           },
           { 'Set-Cookie': cookie }
         );
@@ -269,6 +295,9 @@ function createAppServer(options = {}) {
         const auth = getAuthSession(req);
         if (!auth) {
           return sendJson(res, 401, { ok: false, error: 'Unauthorized' });
+        }
+        if (isServerless) {
+          return sendJson(res, 200, { ok: true, mode: 'poll' });
         }
 
         res.writeHead(200, {
@@ -406,7 +435,9 @@ function createAppServer(options = {}) {
       }
       return sendJson(res, 500, { ok: false, error: 'Internal server error' });
     }
-  });
+  };
+
+  const server = http.createServer(requestHandler);
 
   server.on('close', () => {
     for (const client of sseClients) {
@@ -419,7 +450,7 @@ function createAppServer(options = {}) {
     sseClients.clear();
   });
 
-  return { server, store };
+  return { server, store, requestHandler };
 }
 
 function getLocalNetworkUrls(port) {

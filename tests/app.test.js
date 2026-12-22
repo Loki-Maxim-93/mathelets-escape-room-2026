@@ -315,16 +315,16 @@ test('serves static frontend assets, enforces validation rules, and handles logo
     assert.match(js, /try again/);
     assert.match(js, /playWrongBuzzer/);
     assert.match(js, /playCorrectBuzzer/);
-    assert.match(js, /\/sound%20effect\/correct\.mp3/);
-    assert.match(js, /\/sound%20effect\/wrong\.mp3/);
+    assert.match(js, /\/sound-effect\/correct\.mp3/);
+    assert.match(js, /\/sound-effect\/wrong\.mp3/);
 
-    const correctSfxRes = await fetch(`${srv.baseUrl}/sound%20effect/correct.mp3`);
+    const correctSfxRes = await fetch(`${srv.baseUrl}/sound-effect/correct.mp3`);
     assert.equal(correctSfxRes.status, 200);
     assert.equal(correctSfxRes.headers.get('content-type'), 'audio/mpeg');
     const correctBytes = await correctSfxRes.arrayBuffer();
     assert.ok(correctBytes.byteLength > 0);
 
-    const wrongSfxRes = await fetch(`${srv.baseUrl}/sound%20effect/wrong.mp3`);
+    const wrongSfxRes = await fetch(`${srv.baseUrl}/sound-effect/wrong.mp3`);
     assert.equal(wrongSfxRes.status, 200);
     assert.equal(wrongSfxRes.headers.get('content-type'), 'audio/mpeg');
     const wrongBytes = await wrongSfxRes.arrayBuffer();
@@ -365,5 +365,27 @@ test('serves static frontend assets, enforces validation rules, and handles logo
     assert.equal(meAfterLogout.json.authenticated, false);
   } finally {
     await srv.close();
+  }
+});
+
+test('Vercel serverless handler (api/index.js) serves health and reports poll mode', async () => {
+  const handler = require('../api/index');
+  const server = http.createServer((req, res) => handler(req, res));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const healthRes = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const health = await healthRes.json();
+    assert.equal(health.ok, true);
+    assert.equal(health.realtimeMode, 'poll');
+
+    const meRes = await fetch(`http://127.0.0.1:${port}/api/me`);
+    assert.equal(meRes.status, 200);
+    const me = await meRes.json();
+    assert.equal(me.authenticated, false);
+    assert.equal(me.realtimeMode, 'poll');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
   }
 });

@@ -20,8 +20,8 @@
     return { audio, priming: false };
   }
 
-  const wrongSound = createSoundEntry('/sound%20effect/wrong.mp3');
-  const correctSound = createSoundEntry('/sound%20effect/correct.mp3');
+  const wrongSound = createSoundEntry('/sound-effect/wrong.mp3');
+  const correctSound = createSoundEntry('/sound-effect/correct.mp3');
   const allSounds = [wrongSound, correctSound];
   let audioUnlocked = false;
 
@@ -110,8 +110,10 @@
     teamCountInput: 2,
     showAdminSettings: false,
     settingsError: '',
-    // SSE
-    eventSource: null
+    // SSE / polling sync
+    eventSource: null,
+    pollTimer: null,
+    realtimeMode: 'sse'
   };
 
   function escapeHtml(value) {
@@ -163,11 +165,58 @@
       state.eventSource.close();
       state.eventSource = null;
     }
+    if (state.pollTimer) {
+      clearInterval(state.pollTimer);
+      state.pollTimer = null;
+    }
   }
 
   function connectSse() {
     closeSse();
     if (state.view !== 'team' && state.view !== 'admin') return;
+
+    if (state.realtimeMode === 'poll') {
+      state.pollTimer = setInterval(async () => {
+        if (state.view !== 'team' && state.view !== 'admin') {
+          closeSse();
+          return;
+        }
+        try {
+          const me = await apiFetch('/api/me');
+          if (!me.authenticated) {
+            closeSse();
+            state.view = 'login';
+            state.team = null;
+            state.enteredCode = '';
+            state.loginError = 'TEAM SESSION ENDED BY ADMIN';
+            syncBodyState();
+            render();
+            return;
+          }
+          if (state.view === 'team' && me.role === 'team' && me.team) {
+            const cur = state.team;
+            const next = me.team;
+            const changed =
+              !cur ||
+              cur.status !== next.status ||
+              cur.resetVersion !== next.resetVersion ||
+              cur.name !== next.name ||
+              cur.color !== next.color ||
+              cur.attempts !== next.attempts;
+            if (changed) {
+              applyTeamState(next);
+            }
+          } else if (state.view === 'admin' && me.role === 'admin' && Array.isArray(me.teams)) {
+            if (JSON.stringify(state.serverTeams) !== JSON.stringify(me.teams)) {
+              mergeServerTeamsIntoAdmin(me.teams);
+            }
+          }
+        } catch {
+          // ignore transient poll failures
+        }
+      }, 2500);
+      return;
+    }
 
     const es = new EventSource('/api/events');
     state.eventSource = es;
@@ -305,6 +354,9 @@
   async function bootstrap() {
     try {
       const me = await apiFetch('/api/me');
+      if (me.realtimeMode) {
+        state.realtimeMode = me.realtimeMode;
+      }
       if (!me.authenticated) {
         state.view = 'login';
         syncBodyState();
@@ -450,6 +502,9 @@
           method: 'POST',
           body: JSON.stringify({ username, password })
         });
+        if (result.realtimeMode) {
+          state.realtimeMode = result.realtimeMode;
+        }
         state.loginLoading = false;
         if (result.role === 'admin') {
           state.view = 'admin';
