@@ -111,6 +111,14 @@ function sendJson(res, statusCode, body, extraHeaders = {}) {
   res.end(payload);
 }
 
+function loadBundledSeed() {
+  try {
+    return require('./data/store.json');
+  } catch {
+    return null;
+  }
+}
+
 function createAppServer(options = {}) {
   const isServerless = Boolean(options.serverless ?? process.env.VERCEL);
   const bundledStorePath = path.join(__dirname, 'data', 'store.json');
@@ -119,8 +127,10 @@ function createAppServer(options = {}) {
     : bundledStorePath;
   const dataFilePath = options.dataFilePath || defaultDataPath;
   const seedFilePath = options.seedFilePath || (isServerless ? bundledStorePath : null);
+  const seedData = isServerless && !options.dataFilePath ? loadBundledSeed() : null;
   const store = new EscapeStore(dataFilePath, {
     seedFilePath,
+    seedData,
     allowReadOnlyFallback: isServerless
   });
   const sseClients = new Set();
@@ -480,4 +490,13 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createAppServer };
+let cachedVercelHandler = null;
+function vercelHandler(req, res) {
+  if (!cachedVercelHandler) {
+    cachedVercelHandler = createAppServer({ serverless: true }).requestHandler;
+  }
+  return cachedVercelHandler(req, res);
+}
+vercelHandler.createAppServer = createAppServer;
+
+module.exports = vercelHandler;

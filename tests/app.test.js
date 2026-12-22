@@ -389,3 +389,20 @@ test('Vercel serverless handler (api/index.js) serves health and reports poll mo
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('root server.js default export is callable as a Vercel handler', async () => {
+  const rootHandler = require('../server');
+  assert.equal(typeof rootHandler, 'function');
+  const server = http.createServer((req, res) => rootHandler(req, res));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const healthRes = await fetch(`http://127.0.0.1:${port}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const health = await healthRes.json();
+    assert.equal(health.ok, true);
+    assert.equal(health.realtimeMode, 'poll');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
