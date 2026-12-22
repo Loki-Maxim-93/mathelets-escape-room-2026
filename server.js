@@ -216,7 +216,8 @@ function createAppServer(options = {}) {
     const rawHost = req.headers['x-forwarded-host'] || req.headers.host || 'localhost';
     const rawProto = req.headers['x-forwarded-proto'] || 'http';
     const url = new URL(req.url, `${rawProto}://${rawHost}`);
-    const pathname = url.pathname;
+    const rewritePath = url.searchParams.get('__path');
+    const pathname = rewritePath && rewritePath.startsWith('/api/') ? rewritePath : url.pathname;
     const method = req.method;
 
     try {

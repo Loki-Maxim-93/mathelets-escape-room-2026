@@ -380,6 +380,12 @@ test('Vercel serverless handler (api/index.js) serves health and reports poll mo
     assert.equal(health.ok, true);
     assert.equal(health.realtimeMode, 'poll');
 
+    const rewrittenRes = await fetch(`http://127.0.0.1:${port}/api/index?__path=/api/health`);
+    assert.equal(rewrittenRes.status, 200);
+    const rewritten = await rewrittenRes.json();
+    assert.equal(rewritten.ok, true);
+    assert.equal(rewritten.realtimeMode, 'poll');
+
     const meRes = await fetch(`http://127.0.0.1:${port}/api/me`);
     assert.equal(meRes.status, 200);
     const me = await meRes.json();
@@ -402,6 +408,12 @@ test('root server.js default export is callable as a Vercel handler', async () =
     const health = await healthRes.json();
     assert.equal(health.ok, true);
     assert.equal(health.realtimeMode, 'poll');
+
+    const rewrittenRes = await fetch(`http://127.0.0.1:${port}/api/index?__path=/api/health`);
+    assert.equal(rewrittenRes.status, 200);
+    const rewritten = await rewrittenRes.json();
+    assert.equal(rewritten.ok, true);
+    assert.equal(rewritten.realtimeMode, 'poll');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
